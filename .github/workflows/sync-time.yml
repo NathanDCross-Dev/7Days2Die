@@ -19,6 +19,7 @@ jobs:
 
           now = datetime.now(ZoneInfo("America/Detroit"))
           day = ((now.isoweekday() + 1) % 7) + 1  # Sat=1 ... Fri=7
+          cmd_len = "setgamepref DayNightLength 1440\n"
           cmd_time = f"settime {day} {now.hour} {now.minute}\n"
 
           with socket.create_connection(("us10.supercraft.host", 33061), timeout=15) as s:
@@ -27,6 +28,9 @@ jobs:
               s.sendall((os.environ["TELNET_PASS"].strip() + "\n").encode())
               time.sleep(1.5)
               print("Auth:", s.recv(4096).decode(errors="ignore").strip())
+              s.sendall(cmd_len.encode())
+              time.sleep(0.5)
+              print("LenResp:", s.recv(4096).decode(errors="ignore").strip())
               s.sendall(cmd_time.encode())
               time.sleep(1)
               print("Sent:", cmd_time.strip(), "| Response:", s.recv(4096).decode(errors="ignore").strip())
