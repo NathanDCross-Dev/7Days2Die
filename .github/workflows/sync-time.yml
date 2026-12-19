@@ -1,0 +1,36 @@
+name: Sync 7D2D Clock
+on:
+  schedule:
+    - cron: '0,30 * * * *'
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send settime via Telnet
+        env:
+          TELNET_PASS: ${{ secrets.TELNET_PASSWORD }}
+        run: |
+          python3 - << 'EOF'
+          import os, socket, time
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+
+          now = datetime.now(ZoneInfo("America/Detroit"))
+          day = ((now.isoweekday() + 1) % 7) + 1  # Sat=1, Sun=2, Mon=3, Tue=4, Wed=5, Thu=6, Fri=7 (Blood Moon)
+          cmd_len = "setgamepref DayNightLength 1440\r\n"
+          cmd_time = f"settime {day} {now.hour} {now.minute}\r\n"
+
+          with socket.create_connection(("us10.supercraft.host", 33061), timeout=15) as s:
+              time.sleep(1)
+              s.recv(4096)
+              s.sendall((os.environ["TELNET_PASS"] + "\r\n").encode())
+              time.sleep(1)
+              s.recv(4096)
+              s.sendall(cmd_len.encode())
+              time.sleep(0.5)
+              s.sendall(cmd_time.encode())
+              time.sleep(1)
+              print("Sent:", cmd_time.strip(), "| Response:", s.recv(4096).decode(errors="ignore"))
+          EOF
