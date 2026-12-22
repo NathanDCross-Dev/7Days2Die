@@ -1,28 +1,53 @@
+name: Trigger Screamers and Wandering Hordes
+on:
+  workflow_dispatch:
+
 jobs:
   summon:
     runs-on: ubuntu-latest
     steps:
-      - name: Send Screamers and Wandering Hordes via Telnet
+      - name: Send Screamers to Online Players and Wandering Hordes via Telnet
         env:
           TELNET_PASS: ${{ secrets.TELNET_PASSWORD }}
         run: |
           python3 - << 'EOF'
-          import os, socket, time
+          import os, re, socket, time
 
-          commands = (
-              ["spawnscouts 529"] * 6
-              + ["spawnwandering h"] * 7
-          )
+          def read_all(sock, wait=0.75):
+              time.sleep(wait)
+              sock.settimeout(0.5)
+              chunks = []
+              while True:
+                  try:
+                      data = sock.recv(4096)
+                      if not data:
+                          break
+                      chunks.append(data)
+                  except socket.timeout:
+                      break
+              sock.settimeout(15)
+              return b"".join(chunks).decode(errors="ignore").strip()
 
           with socket.create_connection(("us10.supercraft.host", 33061), timeout=15) as s:
-              time.sleep(1)
-              print("Banner:", s.recv(4096).decode(errors="ignore").strip())
+              print("Banner:", read_all(s, wait=1.0))
               s.sendall((os.environ["TELNET_PASS"].strip() + "\n").encode())
-              time.sleep(1.5)
-              print("Auth:", s.recv(4096).decode(errors="ignore").strip())
+              print("Auth:", read_all(s, wait=1.5))
+
+              s.sendall(b"lpi\n")
+              lpi_out = read_all(s, wait=1.0)
+              print("Online players:\n", lpi_out)
+
+              player_ids = list(dict.fromkeys(re.findall(r"\bid=(\d+)\b", lpi_out)))
+              if not player_ids:
+                  print("No online players detected; skipping spawnscouts.")
+
+              commands = []
+              for pid in player_ids:
+                  commands.extend([f"spawnscouts {pid}"] * 6)
+              commands.extend(["spawnwandering h"] * 7)
+
               for i, cmd in enumerate(commands, start=1):
                   s.sendall((cmd + "\n").encode())
-                  time.sleep(0.5)
-                  resp = s.recv(4096).decode(errors="ignore").strip()
+                  resp = read_all(s, wait=0.5)
                   print(f"[{i}/{len(commands)}] Sent: {cmd} | Response: {resp}")
           EOF
