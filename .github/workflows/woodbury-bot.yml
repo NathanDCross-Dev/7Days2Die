@@ -1,0 +1,28 @@
+name: Woodbury News Radio Bot
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 */6 * * *"
+
+concurrency:
+  group: woodbury-bot
+  cancel-in-progress: true
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install discord.py
+      - env:
+          DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
+          RADIO_CHANNEL_ID: ${{ secrets.RADIO_CHANNEL_ID }}
+          ADMIN_USER_ID: ${{ secrets.ADMIN_USER_ID }}
+          TELNET_HOST: ${{ secrets.TELNET_HOST }}
+          TELNET_PORT: ${{ secrets.TELNET_PORT }}
+          TELNET_PASSWORD: ${{ secrets.TELNET_PASSWORD }}
+        run: timeout 19800 python woodbury_bot.py || true
