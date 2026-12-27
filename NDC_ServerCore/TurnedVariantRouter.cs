@@ -127,7 +127,26 @@ namespace NdcServerCore
         {
             if (player == null || world == null) return null;
 
-            float infection = player.Buffs != null ? player.Buffs.GetCustomVar("infectionCounter") : 0f;
+            float infection = 0f;
+            if (player.Buffs != null)
+            {
+                infection = Math.Max(
+                    player.Buffs.GetCustomVar("infectionCounter"),
+                    player.Buffs.GetCustomVar("$infectionCounter"));
+
+                if (!(infection > 0f))
+                {
+                    if (player.Buffs.HasBuff("buffInfection04")) infection = Infection100Threshold;
+                    else if (player.Buffs.HasBuff("buffInfection03Untreated") || player.Buffs.HasBuff("buffInfection03GetBetter")) infection = 18000f;
+                    else if (player.Buffs.HasBuff("buffInfection02Untreated") || player.Buffs.HasBuff("buffInfection02GetBetter")) infection = 10000f;
+                    else if (player.Buffs.HasBuff(BiohazardInfectionBuff)) infection = 10000f;
+                    else if (player.Buffs.HasBuff("buffInfectionMain")
+                             || player.Buffs.HasBuff("buffInfection01Untreated")
+                             || player.Buffs.HasBuff("buffInfection01GetBetter")) infection = 2500f;
+                }
+            }
+
+            SdtdConsole.Instance.Output("[NDC_ServerCore] Death check for " + player.EntityName + " infection=" + infection);
             if (!(infection > 0f)) return null;
 
             var ctx = GetOrCreateContext(player.entityId);
