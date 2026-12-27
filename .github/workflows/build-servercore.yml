@@ -18,7 +18,7 @@ jobs:
           dotnet-version: "8.0.x"
 
       - name: Compile NDC_ServerCore.dll
-        run: dotnet build NDC_ServerCore/NDC_ServerCore.csproj -c Release --no-restore
+        run: dotnet build NDC_ServerCore/NDC_ServerCore.csproj -c Release
 
       - name: Stage mod folder
         run: |
