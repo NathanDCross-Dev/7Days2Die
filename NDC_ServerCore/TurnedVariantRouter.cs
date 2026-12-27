@@ -102,7 +102,7 @@ namespace NdcServerCore
             ctx.LastTreeChopUtc = DateTimeOffset.UtcNow;
         }
 
-        public static void RecordDamage(EntityPlayer player, DamageResponse dmResponse, Entity attacker)
+                public static void RecordDamage(EntityPlayer player, DamageResponse dmResponse, Entity attacker)
         {
             if (player == null) return;
             var ctx = GetOrCreateContext(player.entityId);
@@ -114,7 +114,7 @@ namespace NdcServerCore
                 ctx.LastDamageType = dmResponse.Source.GetDamageType();
                 ctx.LastDamageSource = dmResponse.Source.damageSource;
                 ctx.HitByMinibike = IsMinibikeEntity(attacker) ||
-                                    (dmResponse.Source.GetName() ?? string.Empty)
+                                    (dmResponse.Source.ToString() ?? string.Empty)
                                         .IndexOf("minibike", StringComparison.OrdinalIgnoreCase) >= 0;
             }
 
@@ -407,7 +407,7 @@ namespace NdcServerCore
 
         private static string GetCurrentPoiPrefabName(EntityPlayer player, World world)
         {
-            var prefab = world.GetPOIAtPosition(player.position, false);
+            var prefab = world.GetPOIAtPosition(player.position, null);
             return prefab != null && prefab.prefab != null
                 ? prefab.prefab.PrefabName ?? string.Empty
                 : string.Empty;

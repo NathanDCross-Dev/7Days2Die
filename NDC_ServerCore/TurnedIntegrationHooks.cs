@@ -79,7 +79,7 @@ namespace NdcServerCore
             WebhookQueue.Enqueue(payload);
         }
 
-        public static bool SummonOrRallyPetZombie(
+                public static bool SummonOrRallyPetZombie(
             World world,
             EntityPlayer owner,
             string petClassName,
@@ -100,11 +100,13 @@ namespace NdcServerCore
             if (pet == null) return false;
 
             pet.bIsChunkObserver = false;
-            pet.EntityName = string.IsNullOrEmpty(petDisplayName) ? owner.EntityName + "'s Pet" : petDisplayName;
+            pet.SetEntityName(string.IsNullOrEmpty(petDisplayName) ? owner.EntityName + "'s Pet" : petDisplayName);
             pet.factionId = owner.factionId;
             world.SpawnEntityInWorld(pet);
             return true;
         }
+
+
         public static void EnqueueGlobalChat(string senderName, string messageText)
         {
             if (string.IsNullOrWhiteSpace(_webhookUrl) || string.IsNullOrWhiteSpace(messageText)) return;

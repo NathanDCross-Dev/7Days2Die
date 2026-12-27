@@ -283,7 +283,7 @@ namespace NdcServerCore
             }
         }
 
-        private static EntityAlive SpawnUnblockedEntity(
+                private static EntityAlive SpawnUnblockedEntity(
             World world,
             string primaryClass,
             string fallbackClass,
@@ -300,7 +300,7 @@ namespace NdcServerCore
             if (alive == null) return null;
 
             alive.bIsChunkObserver = false;
-            alive.EntityName = displayName;
+            alive.SetEntityName(displayName);
             world.SpawnEntityInWorld(alive);
 
             int clampedTier = Math.Max(1, Math.Min(5, tier));

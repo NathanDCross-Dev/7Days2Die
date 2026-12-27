@@ -16,7 +16,7 @@ namespace NdcServerCore
         private static readonly Dictionary<string, DateTimeOffset> SessionStartUtc =
             new Dictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
 
-        public void InitMod(Mod _modInstance)
+                public void InitMod(Mod _modInstance)
         {
             _modFolder = _modInstance != null ? _modInstance.Path : AppDomain.CurrentDomain.BaseDirectory;
             string dataFolder = Path.Combine(_modFolder, "Data");
@@ -31,7 +31,7 @@ namespace NdcServerCore
 
             var harmony = new Harmony("com.ndc.servercore");
             harmony.PatchAll(Assembly.GetExecutingAssembly());
-            Log.Out("[NDC_ServerCore] Initialized.");
+            SdtdConsole.Instance.Output("[NDC_ServerCore] Initialized.");
         }
 
         private static void LoadWebhookConfig(string dataFolder)
@@ -50,11 +50,12 @@ namespace NdcServerCore
             }
         }
 
-        private static void OnChatMessage(ref ModEvents.SChatMessageData _data)
+        private static ModEvents.EModEventResult OnChatMessage(ref ModEvents.SChatMessageData _data)
         {
-            if (_data.ChatType != EChatType.Global) return;
-            if (string.IsNullOrWhiteSpace(_data.Message)) return;
+            if (_data.ChatType != EChatType.Global) return ModEvents.EModEventResult.Continue;
+            if (string.IsNullOrWhiteSpace(_data.Message)) return ModEvents.EModEventResult.Continue;
             TurnedIntegrationHooks.EnqueueGlobalChat(_data.MainName, _data.Message);
+            return ModEvents.EModEventResult.Continue;
         }
 
         private static void OnPlayerSpawnedInWorld(ref ModEvents.SPlayerSpawnedInWorldData _data)
@@ -79,7 +80,7 @@ namespace NdcServerCore
             SessionStartUtc.Remove(key);
         }
 
-        private static void OnGameUpdate()
+        private static void OnGameUpdate(ref ModEvents.SGameUpdateData _data)
         {
             DateTimeOffset now = DateTimeOffset.UtcNow;
             if (_nextMaintenanceUtc > now) return;
@@ -105,6 +106,11 @@ namespace NdcServerCore
             {
                 TurnedIntegrationHooks.EnqueueScoreboardPatch(_scoreboardMessageId, BuildScoreboardText(players, now));
             }
+        }
+
+        private static void OnGameShutdown(ref ModEvents.SGameShutdownData _data)
+        {
+            TurnedIntegrationHooks.Shutdown();
         }
 
         private static void OnGameShutdown()

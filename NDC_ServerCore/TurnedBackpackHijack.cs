@@ -66,7 +66,7 @@ namespace NdcServerCore
             }
         }
 
-        public static HijackedBackpackRecord CaptureAndClearPlayerInventory(
+                public static HijackedBackpackRecord CaptureAndClearPlayerInventory(
             EntityPlayer player,
             string ownerPlayerId,
             string rivalKey,
@@ -91,29 +91,19 @@ namespace NdcServerCore
                 PendingOrphanReattach = true
             };
 
-            if (player.bag != null)
+            if (player.bag != null && player.bag.slots != null)
             {
-                ItemStack[] bagSlots = player.bag.GetSlots();
-                if (bagSlots != null)
+                for (int i = 0; player.bag.slots.Length > i; i++)
                 {
-                    for (int i = 0; bagSlots.Length > i; i++)
-                    {
-                        AddAndClearSlot(bagSlots, i, "bag", record.Items);
-                    }
-                    player.bag.SetSlots(bagSlots);
+                    AddAndClearSlot(player.bag.slots, i, "bag", record.Items);
                 }
             }
 
-            if (player.inventory != null)
+            if (player.inventory != null && player.inventory.slots != null)
             {
-                ItemStack[] beltSlots = player.inventory.GetSlots();
-                if (beltSlots != null)
+                for (int i = 0; player.inventory.slots.Length > i; i++)
                 {
-                    for (int i = 0; beltSlots.Length > i; i++)
-                    {
-                        AddAndClearSlot(beltSlots, i, "belt", record.Items);
-                    }
-                    player.inventory.SetSlots(beltSlots);
+                    AddAndClearSlot(player.inventory.slots, i, "belt", record.Items);
                 }
             }
 
@@ -257,7 +247,7 @@ namespace NdcServerCore
                 Count = stack.count,
                 Quality = stack.itemValue.Quality,
                 UseTimes = stack.itemValue.UseTimes,
-                Meta = stack.itemValue.Meta,
+                Meta = (byte)stack.itemValue.Meta,
                 SlotGroup = slotGroup
             });
 
@@ -266,37 +256,25 @@ namespace NdcServerCore
 
         private static void SpawnStashContainer(World world, Vector3 dropPos, HijackedBackpackRecord record)
         {
-            int containerClass = EntityClass.FromString("DroppedLootContainer");
-            Entity spawned = EntityFactory.CreateEntity(containerClass, dropPos);
-            EntityLootContainer bagEntity = spawned as EntityLootContainer;
-            if (bagEntity == null) return;
+            GameManager gm = world.GetGameManager();
+            if (gm == null || record == null || record.Items == null) return;
 
-            if (bagEntity.lootContainer != null)
+            for (int i = 0; record.Items.Count > i; i++)
             {
-                for (int i = 0; record.Items.Count > i; i++)
+                SerializedItemEntry entry = record.Items[i];
+                ItemValue itemValue = ItemClass.GetItem(entry.ItemName, false);
+                if (itemValue == null || itemValue.IsEmpty()) continue;
+
+                if (entry.Quality > 0)
                 {
-                    SerializedItemEntry entry = record.Items[i];
-                    ItemValue itemValue = ItemClass.GetItem(entry.ItemName, false);
-                    if (itemValue == null || itemValue.IsEmpty()) continue;
-
-                    if (entry.Quality > 0)
-                    {
-                        itemValue.Quality = entry.Quality;
-                    }
-                    itemValue.UseTimes = entry.UseTimes;
-                    itemValue.Meta = entry.Meta;
-
-                    ItemStack stack = new ItemStack(itemValue, Math.Max(1, entry.Count));
-                    if (!bagEntity.lootContainer.AddItem(stack))
-                    {
-                        world.GetGameManager().ItemDropServer(stack, dropPos, Vector3.zero, -1, 120f, false);
-                    }
+                    itemValue.Quality = (ushort)entry.Quality;
                 }
+                itemValue.UseTimes = entry.UseTimes;
+                itemValue.Meta = entry.Meta;
 
-                bagEntity.lootContainer.SetModified();
+                ItemStack stack = new ItemStack(itemValue, Math.Max(1, entry.Count));
+                gm.ItemDropServer(stack, dropPos, Vector3.zero, -1, 120f, false);
             }
-
-            world.SpawnEntityInWorld(bagEntity);
         }
 
         private static void LoadFromDiskUnlocked()
@@ -306,20 +284,46 @@ namespace NdcServerCore
 
             if (string.IsNullOrEmpty(_storePath) || !File.Exists(_storePath)) return;
 
-            string json = File.ReadAllText(_storePath, Encoding.UTF8);
-            if (string.IsNullOrWhiteSpace(json)) return;
+            string[] lines = File.ReadAllLines(_storePath, Encoding.UTF8);
+            HijackedBackpackRecord current = null;
 
-            RivalStoreFile loaded = JsonUtility.FromJson<RivalStoreFile>(json);
-            if (loaded == null || loaded.Stashes == null) return;
-
-            for (int i = 0; loaded.Stashes.Count > i; i++)
+            for (int i = 0; lines.Length > i; i++)
             {
-                HijackedBackpackRecord rec = loaded.Stashes[i];
-                if (rec == null || rec.Items == null || rec.Items.Count == 0) continue;
+                string line = lines[i];
+                if (string.IsNullOrWhiteSpace(line)) continue;
 
-                rec.BoundZombieEntityId = -1;
-                rec.PendingOrphanReattach = true;
-                OrphanStashes.Add(rec);
+                string[] parts = line.Split('\t');
+                if (parts[0] == "STASH" && parts.Length >= 9)
+                {
+                    current = new HijackedBackpackRecord
+                    {
+                        StashId = parts[1],
+                        OwnerPlayerId = parts[2],
+                        OwnerName = parts[3],
+                        BoundZombieEntityId = -1,
+                        RivalKey = parts[4],
+                        RivalTier = ParseInt(parts[5], 1),
+                        VariantDisplayName = parts[6],
+                        LastX = ParseFloat(parts[7], 0f),
+                        LastY = ParseFloat(parts[8], 0f),
+                        LastZ = parts.Length > 9 ? ParseFloat(parts[9], 0f) : 0f,
+                        CapturedUtcUnix = parts.Length > 10 ? ParseLong(parts[10], 0L) : 0L,
+                        PendingOrphanReattach = true
+                    };
+                    OrphanStashes.Add(current);
+                }
+                else if (parts[0] == "ITEM" && current != null && parts.Length >= 7)
+                {
+                    current.Items.Add(new SerializedItemEntry
+                    {
+                        ItemName = parts[1],
+                        Count = ParseInt(parts[2], 1),
+                        Quality = ParseInt(parts[3], 0),
+                        UseTimes = ParseFloat(parts[4], 0f),
+                        Meta = (byte)ParseInt(parts[5], 0),
+                        SlotGroup = parts[6]
+                    });
+                }
             }
         }
 
@@ -327,25 +331,19 @@ namespace NdcServerCore
         {
             if (string.IsNullOrEmpty(_storePath)) return;
 
-            var store = new RivalStoreFile
-            {
-                SchemaVersion = 1,
-                Stashes = new List<HijackedBackpackRecord>()
-            };
-
+            var sb = new StringBuilder();
             foreach (HijackedBackpackRecord active in ByZombieId.Values)
             {
-                store.Stashes.Add(active);
+                AppendRecordLines(sb, active);
             }
 
             for (int i = 0; OrphanStashes.Count > i; i++)
             {
-                store.Stashes.Add(OrphanStashes[i]);
+                AppendRecordLines(sb, OrphanStashes[i]);
             }
 
-            string json = JsonUtility.ToJson(store, true);
             string tempPath = _storePath + ".tmp";
-            File.WriteAllText(tempPath, json, Encoding.UTF8);
+            File.WriteAllText(tempPath, sb.ToString(), Encoding.UTF8);
             if (File.Exists(_storePath))
             {
                 File.Replace(tempPath, _storePath, null);
@@ -354,6 +352,55 @@ namespace NdcServerCore
             {
                 File.Move(tempPath, _storePath);
             }
+        }
+
+        private static void AppendRecordLines(StringBuilder sb, HijackedBackpackRecord rec)
+        {
+            if (rec == null || rec.Items == null || rec.Items.Count == 0) return;
+
+            sb.Append("STASH\t")
+              .Append(Clean(rec.StashId)).Append('\t')
+              .Append(Clean(rec.OwnerPlayerId)).Append('\t')
+              .Append(Clean(rec.OwnerName)).Append('\t')
+              .Append(Clean(rec.RivalKey)).Append('\t')
+              .Append(rec.RivalTier).Append('\t')
+              .Append(Clean(rec.VariantDisplayName)).Append('\t')
+              .Append(rec.LastX).Append('\t')
+              .Append(rec.LastY).Append('\t')
+              .Append(rec.LastZ).Append('\t')
+              .Append(rec.CapturedUtcUnix).Append('\n');
+
+            for (int i = 0; rec.Items.Count > i; i++)
+            {
+                SerializedItemEntry item = rec.Items[i];
+                sb.Append("ITEM\t")
+                  .Append(Clean(item.ItemName)).Append('\t')
+                  .Append(item.Count).Append('\t')
+                  .Append(item.Quality).Append('\t')
+                  .Append(item.UseTimes).Append('\t')
+                  .Append(item.Meta).Append('\t')
+                  .Append(Clean(item.SlotGroup)).Append('\n');
+            }
+        }
+
+        private static string Clean(string val)
+        {
+            return (val ?? string.Empty).Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');
+        }
+
+        private static int ParseInt(string s, int fallback)
+        {
+            return int.TryParse(s, out int v) ? v : fallback;
+        }
+
+        private static long ParseLong(string s, long fallback)
+        {
+            return long.TryParse(s, out long v) ? v : fallback;
+        }
+
+        private static float ParseFloat(string s, float fallback)
+        {
+            return float.TryParse(s, out float v) ? v : fallback;
         }
     }
 }
