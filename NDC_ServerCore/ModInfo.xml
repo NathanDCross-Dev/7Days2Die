@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xml>
+  <Name value="NDC_ServerCore"/>
+  <DisplayName value="NDC Server Core"/>
+  <Description value="Server-side Turned Survivors, Rival Nemesis, backpack hijacking, Pet Whistle, admin commands, and Woodbury News Radio hooks."/>
+  <Author value="Nathan D. Cross"/>
+  <Version value="1.0.0"/>
+</xml>
