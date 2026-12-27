@@ -1,0 +1,240 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using HarmonyLib;
+using UnityEngine;
+
+namespace NdcServerCore
+{
+    public sealed class NdcServerCoreMod : IModApi
+    {
+        private static string _modFolder = string.Empty;
+        private static string _scoreboardMessageId = string.Empty;
+        private static DateTimeOffset _nextMaintenanceUtc = DateTimeOffset.MinValue;
+        private static readonly Dictionary<string, DateTimeOffset> SessionStartUtc =
+            new Dictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
+
+        public void InitMod(Mod _modInstance)
+        {
+            _modFolder = _modInstance != null ? _modInstance.Path : AppDomain.CurrentDomain.BaseDirectory;
+            string dataFolder = Path.Combine(_modFolder, "Data");
+            TurnedBackpackHijack.Initialize(dataFolder);
+            LoadWebhookConfig(dataFolder);
+
+            ModEvents.ChatMessage.RegisterHandler(OnChatMessage);
+            ModEvents.PlayerSpawnedInWorld.RegisterHandler(OnPlayerSpawnedInWorld);
+            ModEvents.PlayerDisconnected.RegisterHandler(OnPlayerDisconnected);
+            ModEvents.GameUpdate.RegisterHandler(OnGameUpdate);
+            ModEvents.GameShutdown.RegisterHandler(OnGameShutdown);
+
+            var harmony = new Harmony("com.ndc.servercore");
+            harmony.PatchAll(Assembly.GetExecutingAssembly());
+            Log.Out("[NDC_ServerCore] Initialized.");
+        }
+
+        private static void LoadWebhookConfig(string dataFolder)
+        {
+            string cfgPath = Path.Combine(dataFolder, "ndc_webhook.txt");
+            if (!File.Exists(cfgPath)) return;
+
+            string[] lines = File.ReadAllLines(cfgPath, Encoding.UTF8);
+            if (lines.Length > 0 && !string.IsNullOrWhiteSpace(lines[0]))
+            {
+                TurnedIntegrationHooks.ConfigureDiscordWebhook(lines[0].Trim());
+            }
+            if (lines.Length > 1 && !string.IsNullOrWhiteSpace(lines[1]))
+            {
+                _scoreboardMessageId = lines[1].Trim();
+            }
+        }
+
+        private static void OnChatMessage(ref ModEvents.SChatMessageData _data)
+        {
+            if (_data.ChatType != EChatType.Global) return;
+            if (string.IsNullOrWhiteSpace(_data.Message)) return;
+            TurnedIntegrationHooks.EnqueueGlobalChat(_data.MainName, _data.Message);
+        }
+
+        private static void OnPlayerSpawnedInWorld(ref ModEvents.SPlayerSpawnedInWorldData _data)
+        {
+            World world = GameManager.Instance != null ? GameManager.Instance.World : null;
+            if (world == null || _data.ClientInfo == null) return;
+
+            EntityPlayer player = world.GetEntity(_data.EntityId) as EntityPlayer;
+            if (player == null) return;
+
+            string playerId = GetPlayerKey(_data.ClientInfo, player);
+            SessionStartUtc[playerId] = DateTimeOffset.UtcNow;
+            TurnedRivalSpawner.RespawnPendingRivalsNearVictim(world, player, playerId);
+        }
+
+        private static void OnPlayerDisconnected(ref ModEvents.SPlayerDisconnectedData _data)
+        {
+            if (_data.ClientInfo == null) return;
+            string key = _data.ClientInfo.InternalId != null
+                ? _data.ClientInfo.InternalId.CombinedString
+                : _data.ClientInfo.playerName ?? string.Empty;
+            SessionStartUtc.Remove(key);
+        }
+
+        private static void OnGameUpdate()
+        {
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            if (_nextMaintenanceUtc > now) return;
+            _nextMaintenanceUtc = now.AddSeconds(1.0);
+
+            World world = GameManager.Instance != null ? GameManager.Instance.World : null;
+            if (world == null || world.Players == null) return;
+
+            List<EntityPlayer> players = world.Players.list;
+            for (int i = 0; players.Count > i; i++)
+            {
+                EntityPlayer p = players[i];
+                if (p == null || p.IsDead() || p.Buffs == null) continue;
+                if (p.Buffs.HasBuff("buffNdcPetWhistle"))
+                {
+                    p.Buffs.RemoveBuff("buffNdcPetWhistle");
+                    TurnedIntegrationHooks.SummonOrRallyPetZombie(world, p, "animalZombieDog", p.EntityName + "'s Hound");
+                }
+            }
+
+            TurnedBackpackHijack.DropExpiredOrphans(world, 1800);
+            if (!string.IsNullOrEmpty(_scoreboardMessageId) && (now.Second % 30) == 0)
+            {
+                TurnedIntegrationHooks.EnqueueScoreboardPatch(_scoreboardMessageId, BuildScoreboardText(players, now));
+            }
+        }
+
+        private static void OnGameShutdown()
+        {
+            TurnedIntegrationHooks.Shutdown();
+        }
+        private static string BuildScoreboardText(List<EntityPlayer> players, DateTimeOffset now)
+        {
+            var sb = new StringBuilder();
+            sb.Append("**Woodbury News Radio — Live Survivors (").Append(players.Count).Append(")**\n");
+            for (int i = 0; players.Count > i; i++)
+            {
+                EntityPlayer p = players[i];
+                if (p == null) continue;
+                ClientInfo ci = ConnectionManager.Instance != null
+                    ? ConnectionManager.Instance.Clients.ForEntityId(p.entityId)
+                    : null;
+                string key = GetPlayerKey(ci, p);
+                int mins = SessionStartUtc.TryGetValue(key, out DateTimeOffset started)
+                    ? (int)Math.Max(0.0, (now - started).TotalMinutes)
+                    : 0;
+                float banditKills = p.Buffs != null ? p.Buffs.GetCustomVar("ndcBanditKills") : 0f;
+                sb.Append("- ").Append(p.EntityName)
+                  .Append(" | Z: ").Append(p.KilledZombies)
+                  .Append(" | B: ").Append((int)banditKills)
+                  .Append(" | P: ").Append(p.KilledPlayers)
+                  .Append(" | D: ").Append(p.Died)
+                  .Append(" | Session: ").Append(mins).Append("m\n");
+            }
+            return sb.ToString().TrimEnd();
+        }
+
+        internal static string GetPlayerKey(ClientInfo ci, EntityPlayer player)
+        {
+            if (ci != null && ci.InternalId != null && !string.IsNullOrEmpty(ci.InternalId.CombinedString))
+            {
+                return ci.InternalId.CombinedString;
+            }
+            return player != null ? "ent_" + player.entityId : "unknown";
+        }
+    }
+
+    [HarmonyPatch(typeof(EntityAlive), "DamageEntity")]
+    internal static class PatchEntityAliveDamage
+    {
+        private static void Prefix(EntityAlive __instance, DamageSource _damageSource)
+        {
+            EntityPlayer player = __instance as EntityPlayer;
+            if (player == null || _damageSource == null) return;
+
+            World world = GameManager.Instance != null ? GameManager.Instance.World : null;
+            Entity attacker = world != null ? world.GetEntity(_damageSource.getEntityId()) : null;
+            var wrapper = new DamageResponse { Source = _damageSource };
+            TurnedVariantRouter.RecordDamage(player, wrapper, attacker);
+        }
+    }
+
+    [HarmonyPatch(typeof(EntityAlive), "OnEntityDeath")]
+    internal static class PatchEntityAliveDeath
+    {
+        private static void Prefix(EntityAlive __instance)
+        {
+            World world = GameManager.Instance != null ? GameManager.Instance.World : null;
+            if (__instance == null || world == null) return;
+
+            EntityPlayer victim = __instance as EntityPlayer;
+            if (victim != null)
+            {
+                HandlePlayerDeath(world, victim);
+                return;
+            }
+
+            TurnedBackpackHijack.DropStashOnZombieDeath(__instance, world);
+            TurnedRivalSpawner.HandleTrackedEntityRemoved(__instance, true);
+        }
+
+        private static void HandlePlayerDeath(World world, EntityPlayer victim)
+        {
+            ClientInfo ci = ConnectionManager.Instance != null
+                ? ConnectionManager.Instance.Clients.ForEntityId(victim.entityId)
+                : null;
+            string victimId = NdcServerCoreMod.GetPlayerKey(ci, victim);
+            TurnedVariantSelection pick = TurnedVariantRouter.ResolveOnDeath(victim, world);
+            if (pick != null)
+            {
+                if (victim.Buffs != null)
+                {
+                    float turned = victim.Buffs.GetCustomVar("ndcTurnedCount");
+                    victim.Buffs.SetCustomVar("ndcTurnedCount", turned + 1f);
+                }
+
+                string rivalKey = TurnedRivalSpawner.BuildRivalKey(victimId, pick.EntityClassName);
+                HijackedBackpackRecord stash = TurnedBackpackHijack.CaptureAndClearPlayerInventory(
+                    victim, victimId, rivalKey, 1, pick.DisplayName);
+                TurnedRivalSpawner.SpawnTurnedSurvivor(world, victim, victimId, pick, stash);
+                string hazard = TurnedIntegrationHooks.ConsumeLastHazardTag(victim.entityId);
+                TurnedIntegrationHooks.EnqueueTurnedEvent(victim.EntityName, pick, hazard);
+                return;
+            }
+
+            PlayerDeathContext ctx = TurnedVariantRouter.GetOrCreateContext(victim.entityId);
+            if (!string.IsNullOrEmpty(ctx.LastAttackerClass))
+            {
+                List<Entity> all = world.Entities.list;
+                for (int i = all.Count - 1; i >= 0; i--)
+                {
+                    EntityAlive candidate = all[i] as EntityAlive;
+                    if (candidate == null || candidate.IsDead() || candidate is EntityPlayer) continue;
+                    string cName = EntityClass.GetEntityClassName(candidate.entityClass) ?? string.Empty;
+                    if (!cName.Equals(ctx.LastAttackerClass, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (36f >= (candidate.position - victim.position).sqrMagnitude)
+                    {
+                        HijackedBackpackRecord rivalStash = TurnedBackpackHijack.CaptureAndClearPlayerInventory(
+                            victim, victimId, string.Empty, 1, candidate.EntityName);
+                        TurnedRivalSpawner.PromoteEnemyKillerToRival(world, victim, victimId, candidate, rivalStash);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(EntityAlive), "OnEntityUnload")]
+    internal static class PatchEntityAliveUnload
+    {
+        private static void Prefix(EntityAlive __instance)
+        {
+            if (__instance == null || __instance.IsDead()) return;
+            TurnedBackpackHijack.MarkZombieUnloadedOrDespawned(__instance.entityId, __instance.position);
+            TurnedRivalSpawner.HandleTrackedEntityRemoved(__instance, false);
+        }
+    }
+}
