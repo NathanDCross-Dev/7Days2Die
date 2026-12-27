@@ -66,7 +66,7 @@ namespace NdcServerCore
             }
         }
 
-                public static HijackedBackpackRecord CaptureAndClearPlayerInventory(
+        public static HijackedBackpackRecord CaptureAndClearPlayerInventory(
             EntityPlayer player,
             string ownerPlayerId,
             string rivalKey,
@@ -91,19 +91,29 @@ namespace NdcServerCore
                 PendingOrphanReattach = true
             };
 
-            if (player.bag != null && player.bag.slots != null)
+            if (player.bag != null)
             {
-                for (int i = 0; player.bag.slots.Length > i; i++)
+                ItemStack[] bagSlots = player.bag.GetSlots();
+                if (bagSlots != null)
                 {
-                    AddAndClearSlot(player.bag.slots, i, "bag", record.Items);
+                    for (int i = 0; bagSlots.Length > i; i++)
+                    {
+                        AddAndClearSlot(bagSlots, i, "bag", record.Items);
+                    }
+                    player.bag.SetSlots(bagSlots);
                 }
             }
 
-            if (player.inventory != null && player.inventory.slots != null)
+            if (player.inventory != null)
             {
-                for (int i = 0; player.inventory.slots.Length > i; i++)
+                ItemStack[] beltSlots = player.inventory.GetSlots();
+                if (beltSlots != null)
                 {
-                    AddAndClearSlot(player.inventory.slots, i, "belt", record.Items);
+                    for (int i = 0; beltSlots.Length > i; i++)
+                    {
+                        AddAndClearSlot(beltSlots, i, "belt", record.Items);
+                    }
+                    player.inventory.SetSlots(beltSlots);
                 }
             }
 
@@ -254,9 +264,9 @@ namespace NdcServerCore
             slots[index] = ItemStack.Empty.Clone();
         }
 
-        private static void SpawnStashContainer(World world, Vector3 dropPos, HijackedBackpackRecord record)
+                private static void SpawnStashContainer(World world, Vector3 dropPos, HijackedBackpackRecord record)
         {
-            GameManager gm = world.GetGameManager();
+            GameManager gm = GameManager.Instance;
             if (gm == null || record == null || record.Items == null) return;
 
             for (int i = 0; record.Items.Count > i; i++)
