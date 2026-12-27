@@ -66,7 +66,7 @@ namespace NdcServerCore
             }
         }
 
-        public static HijackedBackpackRecord CaptureAndClearPlayerInventory(
+                public static HijackedBackpackRecord CaptureAndClearPlayerInventory(
             EntityPlayer player,
             string ownerPlayerId,
             string rivalKey,
@@ -91,31 +91,8 @@ namespace NdcServerCore
                 PendingOrphanReattach = true
             };
 
-            if (player.bag != null)
-            {
-                ItemStack[] bagSlots = player.bag.GetSlots();
-                if (bagSlots != null)
-                {
-                    for (int i = 0; bagSlots.Length > i; i++)
-                    {
-                        AddAndClearSlot(bagSlots, i, "bag", record.Items);
-                    }
-                    player.bag.SetSlots(bagSlots);
-                }
-            }
-
-            if (player.inventory != null)
-            {
-                ItemStack[] beltSlots = player.inventory.GetSlots();
-                if (beltSlots != null)
-                {
-                    for (int i = 0; beltSlots.Length > i; i++)
-                    {
-                        AddAndClearSlot(beltSlots, i, "belt", record.Items);
-                    }
-                    player.inventory.SetSlots(beltSlots);
-                }
-            }
+            DrainContainerSlots(player.bag, "bag", record.Items);
+            DrainContainerSlots(player.inventory, "belt", record.Items);
 
             if (record.Items.Count == 0)
             {
@@ -130,6 +107,109 @@ namespace NdcServerCore
 
             return record;
         }
+
+        private static void DrainContainerSlots(
+            object container,
+            string slotGroup,
+            List<SerializedItemEntry> destination)
+        {
+            if (container == null) return;
+
+            Type t = container.GetType();
+            const System.Reflection.BindingFlags flags =
+                System.Reflection.BindingFlags.Instance
+                | System.Reflection.BindingFlags.Public
+                | System.Reflection.BindingFlags.NonPublic;
+
+            object raw = null;
+            System.Reflection.MethodInfo getSlots = t.GetMethod("GetSlots", flags, null, Type.EmptyTypes, null);
+            if (getSlots != null)
+            {
+                raw = getSlots.Invoke(container, null);
+            }
+
+            if (raw == null)
+            {
+                string[] memberNames = { "ItemGrid", "items", "slots", "m_Slots" };
+                for (int m = 0; memberNames.Length > m && raw == null; m++)
+                {
+                    System.Reflection.PropertyInfo prop = t.GetProperty(memberNames[m], flags);
+                    if (prop != null)
+                    {
+                        raw = prop.GetValue(container, null);
+                        continue;
+                    }
+                    System.Reflection.FieldInfo field = t.GetField(memberNames[m], flags);
+                    if (field != null)
+                    {
+                        raw = field.GetValue(container);
+                    }
+                }
+            }
+
+            if (raw is ItemStack[] stackArray)
+            {
+                for (int i = 0; stackArray.Length > i; i++)
+                {
+                    AddAndClearSlot(stackArray, i, slotGroup, destination);
+                }
+
+                System.Reflection.MethodInfo setSlots = t.GetMethod("SetSlots", flags, null, new[] { typeof(ItemStack[]) }, null);
+                if (setSlots != null)
+                {
+                    setSlots.Invoke(container, new object[] { stackArray });
+                }
+                return;
+            }
+
+            if (raw is System.Collections.IList list)
+            {
+                for (int i = 0; list.Count > i; i++)
+                {
+                    object elem = list[i];
+                    if (elem is ItemStack st)
+                    {
+                        if (st.IsEmpty() || st.itemValue == null || st.itemValue.ItemClass == null) continue;
+                        string name = st.itemValue.ItemClass.GetItemName();
+                        if (string.IsNullOrEmpty(name)) continue;
+                        destination.Add(new SerializedItemEntry
+                        {
+                            ItemName = name,
+                            Count = st.count,
+                            Quality = st.itemValue.Quality,
+                            UseTimes = st.itemValue.UseTimes,
+                            Meta = (byte)st.itemValue.Meta,
+                            SlotGroup = slotGroup
+                        });
+                        if (!list.IsFixedSize && !list.IsReadOnly)
+                        {
+                            list[i] = ItemStack.Empty.Clone();
+                        }
+                    }
+                    else if (elem != null)
+                    {
+                        System.Reflection.FieldInfo stackField = elem.GetType().GetField("itemStack", flags);
+                        if (stackField != null && stackField.GetValue(elem) is ItemStack nested)
+                        {
+                            if (nested.IsEmpty() || nested.itemValue == null || nested.itemValue.ItemClass == null) continue;
+                            string name = nested.itemValue.ItemClass.GetItemName();
+                            if (string.IsNullOrEmpty(name)) continue;
+                            destination.Add(new SerializedItemEntry
+                            {
+                                ItemName = name,
+                                Count = nested.count,
+                                Quality = nested.itemValue.Quality,
+                                UseTimes = nested.itemValue.UseTimes,
+                                Meta = (byte)nested.itemValue.Meta,
+                                SlotGroup = slotGroup
+                            });
+                            stackField.SetValue(elem, ItemStack.Empty.Clone());
+                        }
+                    }
+                }
+            }
+        }
+
 
         public static void BindToSpawnedZombie(HijackedBackpackRecord record, EntityAlive zombie)
         {
