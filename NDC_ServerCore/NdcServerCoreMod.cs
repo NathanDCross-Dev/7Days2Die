@@ -16,7 +16,7 @@ namespace NdcServerCore
         private static readonly Dictionary<string, DateTimeOffset> SessionStartUtc =
             new Dictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
 
-                public void InitMod(Mod _modInstance)
+        public void InitMod(Mod _modInstance)
         {
             _modFolder = _modInstance != null ? _modInstance.Path : AppDomain.CurrentDomain.BaseDirectory;
             string dataFolder = Path.Combine(_modFolder, "Data");
@@ -26,12 +26,26 @@ namespace NdcServerCore
             ModEvents.ChatMessage.RegisterHandler(OnChatMessage);
             ModEvents.PlayerSpawnedInWorld.RegisterHandler(OnPlayerSpawnedInWorld);
             ModEvents.PlayerDisconnected.RegisterHandler(OnPlayerDisconnected);
+            ModEvents.EntityKilled.RegisterHandler(OnEntityKilled);
             ModEvents.GameUpdate.RegisterHandler(OnGameUpdate);
             ModEvents.GameShutdown.RegisterHandler(OnGameShutdown);
 
             var harmony = new Harmony("com.ndc.servercore");
             harmony.PatchAll(Assembly.GetExecutingAssembly());
-            SdtdConsole.Instance.Output("[NDC_ServerCore] Initialized.");
+            global::Log.Out("[NDC_ServerCore] Initialized.");
+        }
+
+        private static void OnEntityKilled(ref ModEvents.SEntityKilledData _data)
+        {
+            World world = GameManager.Instance != null ? GameManager.Instance.World : null;
+            if (world == null || _data.KilledEntitiy == null) return;
+
+            EntityPlayer victim = _data.KilledEntitiy as EntityPlayer;
+            if (victim != null)
+            {
+                global::Log.Out("[NDC_ServerCore] ModEvents.EntityKilled fired for player " + victim.EntityName);
+                PatchEntityAliveDeath.HandlePlayerDeath(world, victim);
+            }
         }
 
         private static void LoadWebhookConfig(string dataFolder)
@@ -113,10 +127,6 @@ namespace NdcServerCore
             TurnedIntegrationHooks.Shutdown();
         }
 
-        private static void OnGameShutdown()
-        {
-            TurnedIntegrationHooks.Shutdown();
-        }
         private static string BuildScoreboardText(List<EntityPlayer> players, DateTimeOffset now)
         {
             var sb = new StringBuilder();
@@ -186,8 +196,7 @@ namespace NdcServerCore
             TurnedBackpackHijack.DropStashOnZombieDeath(__instance, world);
             TurnedRivalSpawner.HandleTrackedEntityRemoved(__instance, true);
         }
-
-        private static void HandlePlayerDeath(World world, EntityPlayer victim)
+        internal static void HandlePlayerDeath(World world, EntityPlayer victim)
         {
             ClientInfo ci = ConnectionManager.Instance != null
                 ? ConnectionManager.Instance.Clients.ForEntityId(victim.entityId)
@@ -196,6 +205,7 @@ namespace NdcServerCore
             TurnedVariantSelection pick = TurnedVariantRouter.ResolveOnDeath(victim, world);
             if (pick != null)
             {
+                global::Log.Out("[NDC_ServerCore] Spawning Turned Survivor: " + pick.DisplayName + " (" + pick.EntityClassName + ") tier=" + pick.Tier);
                 if (victim.Buffs != null)
                 {
                     float turned = victim.Buffs.GetCustomVar("ndcTurnedCount");
