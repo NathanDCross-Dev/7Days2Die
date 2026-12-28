@@ -32,7 +32,7 @@ namespace NdcServerCore
 
             var harmony = new Harmony("com.ndc.servercore");
             harmony.PatchAll(Assembly.GetExecutingAssembly());
-            global::Log.Out("[NDC_ServerCore] Initialized.");
+            Debug.Log("[NDC_ServerCore] Initialized.");
         }
 
         private static void OnEntityKilled(ref ModEvents.SEntityKilledData _data)
@@ -43,7 +43,7 @@ namespace NdcServerCore
             EntityPlayer victim = _data.KilledEntitiy as EntityPlayer;
             if (victim != null)
             {
-                global::Log.Out("[NDC_ServerCore] ModEvents.EntityKilled fired for player " + victim.EntityName);
+                Debug.Log("[NDC_ServerCore] ModEvents.EntityKilled fired for player " + victim.EntityName);
                 PatchEntityAliveDeath.HandlePlayerDeath(world, victim);
             }
         }
@@ -205,7 +205,7 @@ namespace NdcServerCore
             TurnedVariantSelection pick = TurnedVariantRouter.ResolveOnDeath(victim, world);
             if (pick != null)
             {
-                global::Log.Out("[NDC_ServerCore] Spawning Turned Survivor: " + pick.DisplayName + " (" + pick.EntityClassName + ") tier=" + pick.Tier);
+                Debug.Log("[NDC_ServerCore] Spawning Turned Survivor: " + pick.DisplayName + " (" + pick.EntityClassName + ") tier=" + pick.Tier);
                 if (victim.Buffs != null)
                 {
                     float turned = victim.Buffs.GetCustomVar("ndcTurnedCount");
