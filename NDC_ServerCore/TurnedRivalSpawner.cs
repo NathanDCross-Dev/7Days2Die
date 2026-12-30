@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
 
 namespace NdcServerCore
@@ -22,6 +23,7 @@ namespace NdcServerCore
         public const int MaxActivePerPlayer = 3;
         public const float MinSpawnRadius = 0.0f;
         public const float MaxSpawnRadius = 1.5f;
+        public const string StashNavObjectName = "backpack";
 
         private static readonly object SyncRoot = new object();
         private static readonly System.Random Rng = new System.Random();
@@ -74,6 +76,7 @@ namespace NdcServerCore
             if (capturedStash != null)
             {
                 TurnedBackpackHijack.BindToSpawnedZombie(capturedStash, spawned);
+                AttachStashMarker(spawned);
             }
 
             return spawned;
@@ -118,6 +121,7 @@ namespace NdcServerCore
                 return RivalsByKey[rivalKey];
             }
         }
+
         public static int RespawnPendingRivalsNearVictim(
             World world,
             EntityPlayer victim,
@@ -165,6 +169,7 @@ namespace NdcServerCore
                 if (TurnedBackpackHijack.TryTakeOrphanForRival(state.RivalKey, out HijackedBackpackRecord orphan))
                 {
                     TurnedBackpackHijack.BindToSpawnedZombie(orphan, spawned);
+                    AttachStashMarker(spawned);
                 }
 
                 spawnedCount++;
@@ -176,6 +181,7 @@ namespace NdcServerCore
         public static void HandleTrackedEntityRemoved(EntityAlive entity, bool killed)
         {
             if (entity == null) return;
+            RemoveStashMarker(entity);
 
             lock (SyncRoot)
             {
@@ -283,7 +289,7 @@ namespace NdcServerCore
             }
         }
 
-                private static EntityAlive SpawnUnblockedEntity(
+        private static EntityAlive SpawnUnblockedEntity(
             World world,
             string primaryClass,
             string fallbackClass,
@@ -310,6 +316,62 @@ namespace NdcServerCore
             }
 
             return alive;
+        }
+
+        private static void AttachStashMarker(EntityAlive entity)
+        {
+            if (entity == null) return;
+            try
+            {
+                NavObjectManager mgr = NavObjectManager.Instance;
+                if (mgr == null) return;
+
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+                MethodInfo[] methods = typeof(NavObjectManager).GetMethods(flags);
+                for (int i = 0; methods.Length > i; i++)
+                {
+                    MethodInfo m = methods[i];
+                    if (m.Name != "RegisterNavObject") continue;
+                    ParameterInfo[] ps = m.GetParameters();
+                    if (ps.Length >= 2 && ps[0].ParameterType == typeof(string) && typeof(Entity).IsAssignableFrom(ps[1].ParameterType))
+                    {
+                        object[] args = new object[ps.Length];
+                        args[0] = StashNavObjectName;
+                        args[1] = entity;
+                        for (int p = 2; ps.Length > p; p++)
+                        {
+                            args[p] = ps[p].ParameterType == typeof(string) ? (object)string.Empty : false;
+                        }
+                        m.Invoke(mgr, args);
+                        return;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[NDC_ServerCore] AttachStashMarker warning: " + ex.Message);
+            }
+        }
+
+        private static void RemoveStashMarker(EntityAlive entity)
+        {
+            if (entity == null) return;
+            try
+            {
+                NavObjectManager mgr = NavObjectManager.Instance;
+                if (mgr == null) return;
+
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+                MethodInfo unreg = typeof(NavObjectManager).GetMethod("UnRegisterNavObject", flags, null, new[] { typeof(Entity) }, null);
+                if (unreg != null)
+                {
+                    unreg.Invoke(mgr, new object[] { entity });
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[NDC_ServerCore] RemoveStashMarker warning: " + ex.Message);
+            }
         }
 
         private static Vector3 PickDirectOffsetPosition(

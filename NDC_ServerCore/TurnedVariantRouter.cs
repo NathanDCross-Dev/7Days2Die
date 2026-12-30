@@ -33,6 +33,8 @@ namespace NdcServerCore
         public bool HitByMinibike;
         public bool WasMountedOnMinibike;
         public DateTimeOffset LastTreeChopUtc = DateTimeOffset.MinValue;
+        public float LastKnownInfection;
+        public DateTimeOffset LastAteGlassUtc = DateTimeOffset.MinValue;
     }
 
     public static class TurnedVariantRouter
@@ -126,6 +128,10 @@ namespace NdcServerCore
         {
             if (player == null || world == null) return null;
 
+            var ctx = GetOrCreateContext(player.entityId);
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            bool ateGlassRecently = HasBuff(player, AteGlassBuff) || 35.0 >= (now - ctx.LastAteGlassUtc).TotalSeconds;
+
             float infection = 0f;
             if (player.Buffs != null)
             {
@@ -145,11 +151,15 @@ namespace NdcServerCore
                 }
             }
 
+            if (!(infection > 0f) && ctx.LastKnownInfection > 0f)
+            {
+                infection = ctx.LastKnownInfection;
+            }
+            ctx.LastKnownInfection = 0f;
+
             SdtdConsole.Instance.Output("[NDC_ServerCore] Death check for " + player.EntityName + " infection=" + infection);
             if (!(infection > 0f)) return null;
 
-            var ctx = GetOrCreateContext(player.entityId);
-            DateTimeOffset now = DateTimeOffset.UtcNow;
             string poi = GetCurrentPoiPrefabName(player, world);
             string biome = player.biomeStandingOn != null ? player.biomeStandingOn.m_sBiomeName ?? string.Empty : string.Empty;
             bool isBloodMoon = SkyManager.IsBloodMoonVisible();
@@ -166,7 +176,7 @@ namespace NdcServerCore
                 }
             }
 
-            var locPick = TryResolveLocation(player, poi, biome);
+            var locPick = TryResolveLocation(player, poi, biome, ateGlassRecently);
             if (locPick != null) return locPick;
 
             if (infection > Infection60Threshold)
@@ -184,7 +194,7 @@ namespace NdcServerCore
                 {
                     return Pick(TurnedTier.Specialized, "spec_mr_koolaid", "ndcTurnedMrKoolaid", "zombieDemolition", "Mr. Koolaid");
                 }
-                if (HasBuff(player, AteGlassBuff))
+                if (ateGlassRecently)
                 {
                     return Pick(TurnedTier.Specialized, "spec_sad_sally", "ndcTurnedSadSally", "zombieScreamer", "Sad Sally");
                 }
@@ -259,7 +269,7 @@ namespace NdcServerCore
             var generic = GenericPool[Rng.Next(GenericPool.Length)];
             return Pick(TurnedTier.Generic, "generic_" + generic.EntityClass, generic.EntityClass, "zombieBoe", generic.DisplayName);
         }
-        private static TurnedVariantSelection TryResolveLocation(EntityPlayer player, string poi, string biome)
+        private static TurnedVariantSelection TryResolveLocation(EntityPlayer player, string poi, string biome, bool ateGlassRecently)
         {
             if (IsHospitalPoi(poi))
             {
@@ -275,7 +285,7 @@ namespace NdcServerCore
 
             if (IsOfficePoi(poi))
             {
-                if (HasBuff(player, AteGlassBuff))
+                if (ateGlassRecently)
                 {
                     return Pick(TurnedTier.Location, "loc_fired_accountant", "ndcTurnedFiredAccountant", "zombieBusinessMan", "Fired Accountant");
                 }

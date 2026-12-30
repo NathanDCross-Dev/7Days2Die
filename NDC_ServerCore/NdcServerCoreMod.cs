@@ -121,6 +121,14 @@ namespace NdcServerCore
             {
                 EntityPlayer p = players[i];
                 if (p == null || p.IsDead() || p.Buffs == null) continue;
+
+                PlayerDeathContext snap = TurnedVariantRouter.GetOrCreateContext(p.entityId);
+                float liveInf = Math.Max(
+                    p.Buffs.GetCustomVar("infectionCounter"),
+                    p.Buffs.GetCustomVar("$infectionCounter"));
+                if (liveInf > 0f) snap.LastKnownInfection = liveInf;
+                if (p.Buffs.HasBuff(TurnedVariantRouter.AteGlassBuff)) snap.LastAteGlassUtc = now;
+
                 if (p.Buffs.HasBuff("buffNdcPetWhistle"))
                 {
                     p.Buffs.RemoveBuff("buffNdcPetWhistle");
@@ -134,7 +142,6 @@ namespace NdcServerCore
                 TurnedIntegrationHooks.EnqueueScoreboardPatch(_scoreboardMessageId, BuildScoreboardText(players, now));
             }
         }
-
         private static void OnGameShutdown(ref ModEvents.SGameShutdownData _data)
         {
             TurnedIntegrationHooks.Shutdown();
@@ -174,6 +181,7 @@ namespace NdcServerCore
             }
             return player != null ? "ent_" + player.entityId : "unknown";
         }
+
         private static string GetTurnedTierCvar(string className)
         {
             if (string.IsNullOrEmpty(className)) return string.Empty;
@@ -223,7 +231,6 @@ namespace NdcServerCore
             }
         }
     }
-
     [HarmonyPatch(typeof(EntityAlive), "DamageEntity")]
     internal static class PatchEntityAliveDamage
     {
@@ -242,6 +249,9 @@ namespace NdcServerCore
     [HarmonyPatch(typeof(EntityAlive), "OnEntityDeath")]
     internal static class PatchEntityAliveDeath
     {
+        private static readonly Dictionary<int, DateTimeOffset> LastHandledDeathUtc =
+            new Dictionary<int, DateTimeOffset>();
+
         private static void Prefix(EntityAlive __instance)
         {
             World world = GameManager.Instance != null ? GameManager.Instance.World : null;
@@ -257,8 +267,17 @@ namespace NdcServerCore
             TurnedBackpackHijack.DropStashOnZombieDeath(__instance, world);
             TurnedRivalSpawner.HandleTrackedEntityRemoved(__instance, true);
         }
+
         internal static void HandlePlayerDeath(World world, EntityPlayer victim)
         {
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            if (LastHandledDeathUtc.TryGetValue(victim.entityId, out DateTimeOffset lastUtc)
+                && 4.0 >= (now - lastUtc).TotalSeconds)
+            {
+                return;
+            }
+            LastHandledDeathUtc[victim.entityId] = now;
+
             ClientInfo ci = ConnectionManager.Instance != null
                 ? ConnectionManager.Instance.Clients.ForEntityId(victim.entityId)
                 : null;
@@ -266,6 +285,7 @@ namespace NdcServerCore
             TurnedVariantSelection pick = TurnedVariantRouter.ResolveOnDeath(victim, world);
             if (pick != null)
             {
+                PatchSuppressTurnedBackpack.MarkTurned(victim.entityId);
                 Debug.Log("[NDC_ServerCore] Spawning Turned Survivor: " + pick.DisplayName + " (" + pick.EntityClassName + ") tier=" + pick.Tier);
                 if (victim.Buffs != null)
                 {
@@ -312,6 +332,47 @@ namespace NdcServerCore
             if (__instance == null || __instance.IsDead()) return;
             TurnedBackpackHijack.MarkZombieUnloadedOrDespawned(__instance.entityId, __instance.position);
             TurnedRivalSpawner.HandleTrackedEntityRemoved(__instance, false);
+        }
+    }
+
+    [HarmonyPatch(typeof(World), "SpawnEntityInWorld")]
+    internal static class PatchSuppressTurnedBackpack
+    {
+        private static readonly Dictionary<int, DateTimeOffset> LastTurnedByPlayerEntityId =
+            new Dictionary<int, DateTimeOffset>();
+
+        private static FieldInfo _belongsPlayerField;
+
+        public static void MarkTurned(int playerEntityId)
+        {
+            LastTurnedByPlayerEntityId[playerEntityId] = DateTimeOffset.UtcNow;
+        }
+
+        private static bool Prefix(Entity _entity)
+        {
+            EntityBackpack bag = _entity as EntityBackpack;
+            if (bag == null) return true;
+
+            if (_belongsPlayerField == null)
+            {
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+                _belongsPlayerField = typeof(EntityBackpack).GetField("belongsPlayerId", flags)
+                                      ?? typeof(EntityBackpack).GetField("RefPlayerId", flags);
+            }
+            if (_belongsPlayerField == null) return true;
+
+            object rawOwner = _belongsPlayerField.GetValue(bag);
+            if (!(rawOwner is int ownerEntityId)) return true;
+
+            PlayerDeathContext ctx = TurnedVariantRouter.GetOrCreateContext(ownerEntityId);
+            bool recentlyTurned = LastTurnedByPlayerEntityId.TryGetValue(ownerEntityId, out DateTimeOffset turnedAt)
+                                  && 10.0 >= (DateTimeOffset.UtcNow - turnedAt).TotalSeconds;
+            if (recentlyTurned || ctx.LastKnownInfection > 0f)
+            {
+                Debug.Log("[NDC_ServerCore] Suppressed dropped EntityBackpack for Turned player entityId=" + ownerEntityId);
+                return false;
+            }
+            return true;
         }
     }
 }
