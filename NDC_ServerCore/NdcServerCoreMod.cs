@@ -45,6 +45,19 @@ namespace NdcServerCore
             {
                 Debug.Log("[NDC_ServerCore] ModEvents.EntityKilled fired for player " + victim.EntityName);
                 PatchEntityAliveDeath.HandlePlayerDeath(world, victim);
+                return;
+            }
+
+            EntityPlayer killer = _data.KillingEntity as EntityPlayer;
+            if (killer != null && killer.Buffs != null)
+            {
+                string killedClass = EntityClass.GetEntityClassName(_data.KilledEntitiy.entityClass) ?? string.Empty;
+                string tierCvar = GetTurnedTierCvar(killedClass);
+                if (!string.IsNullOrEmpty(tierCvar))
+                {
+                    killer.Buffs.SetCustomVar("ndcSelfHuntCount", killer.Buffs.GetCustomVar("ndcSelfHuntCount") + 1f);
+                    killer.Buffs.SetCustomVar(tierCvar, killer.Buffs.GetCustomVar(tierCvar) + 1f);
+                }
             }
         }
 
@@ -160,6 +173,54 @@ namespace NdcServerCore
                 return ci.InternalId.CombinedString;
             }
             return player != null ? "ent_" + player.entityId : "unknown";
+        }
+        private static string GetTurnedTierCvar(string className)
+        {
+            if (string.IsNullOrEmpty(className)) return string.Empty;
+            if (className == "ndcLycan" || className == "ndcMummy") return "ndcHuntTierLegendary";
+            if (!className.StartsWith("ndcTurned", StringComparison.Ordinal)) return string.Empty;
+
+            switch (className)
+            {
+                case "ndcTurnedUnfortunateLady":
+                case "ndcTurnedUnluckyLady":
+                case "ndcTurnedShamblingLady":
+                case "ndcTurnedBloatedCorpse":
+                case "ndcTurnedUnluckyMan":
+                case "ndcTurnedShamblingMan":
+                case "ndcTurnedUnfortunateMan":
+                case "ndcTurnedRottingMan":
+                case "ndcTurnedDessicatedMan":
+                    return "ndcHuntTierGeneric";
+
+                case "ndcTurnedMrJerky":
+                case "ndcTurnedJoeSwanson":
+                case "ndcTurnedDehydratedDave":
+                case "ndcTurnedNuclearWorker":
+                case "ndcTurnedFatPhil":
+                case "ndcTurnedThirstyBertha":
+                    return "ndcHuntTierAdvanced";
+
+                case "ndcTurnedCdcAgent":
+                case "ndcTurnedJesseWhite":
+                case "ndcTurnedWalterPinkerton":
+                case "ndcTurnedDrunkDaisy":
+                case "ndcTurnedPaulBunyan":
+                    return "ndcHuntTierElite";
+
+                case "ndcTurnedSlenderminSecond":
+                case "ndcTurnedSlenderminFirst":
+                case "ndcTurnedMrKoolaid":
+                case "ndcTurnedSadSally":
+                case "ndcTurnedPeteyParker":
+                case "ndcTurnedGaiToni":
+                case "ndcTurnedHerobrine":
+                case "ndcTurnedUnionWorker":
+                    return "ndcHuntTierSpecialized";
+
+                default:
+                    return "ndcHuntTierLocation";
+            }
         }
     }
 
