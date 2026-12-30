@@ -50,15 +50,15 @@ namespace NdcServerCore
 
         private static readonly (string EntityClass, string DisplayName)[] GenericPool =
         {
-            ("zombieArlene", "Unfortunate Lady"),
-            ("zombieDarlene", "Unlucky Lady"),
-            ("zombieMarlene", "Shambling Lady"),
-            ("zombieMoe", "Bloated Corpse"),
-            ("zombieBoe", "Unlucky Man"),
-            ("zombieJoe", "Shambling Man"),
-            ("zombieSteve", "Unfortunate Man"),
-            ("zombieTomClark", "Rotting Man"),
-            ("zombieYo", "Dessicated Man")
+            ("ndcTurnedUnfortunateLady", "Unfortunate Lady"),
+            ("ndcTurnedUnluckyLady", "Unlucky Lady"),
+            ("ndcTurnedShamblingLady", "Shambling Lady"),
+            ("ndcTurnedBloatedCorpse", "Bloated Corpse"),
+            ("ndcTurnedUnluckyMan", "Unlucky Man"),
+            ("ndcTurnedShamblingMan", "Shambling Man"),
+            ("ndcTurnedUnfortunateMan", "Unfortunate Man"),
+            ("ndcTurnedRottingMan", "Rotting Man"),
+            ("ndcTurnedDessicatedMan", "Dessicated Man")
         };
 
         private static readonly string[] AlcoholBuffs =
@@ -102,7 +102,7 @@ namespace NdcServerCore
             ctx.LastTreeChopUtc = DateTimeOffset.UtcNow;
         }
 
-                public static void RecordDamage(EntityPlayer player, DamageResponse dmResponse, Entity attacker)
+        public static void RecordDamage(EntityPlayer player, DamageResponse dmResponse, Entity attacker)
         {
             if (player == null) return;
             var ctx = GetOrCreateContext(player.entityId);
@@ -122,7 +122,6 @@ namespace NdcServerCore
                 ? EntityClass.GetEntityClassName(attacker.entityClass) ?? string.Empty
                 : string.Empty;
         }
-
         public static TurnedVariantSelection ResolveOnDeath(EntityPlayer player, World world)
         {
             if (player == null || world == null) return null;
@@ -175,103 +174,102 @@ namespace NdcServerCore
                 bool onFire = HasBuff(player, "buffIsOnFire");
                 if (infection >= Infection100Threshold && onFire)
                 {
-                    return Pick(TurnedTier.Specialized, "spec_slendermin_2", "zombieWightInfernal", "zombieWightFeral", "Slendermin the Second");
+                    return Pick(TurnedTier.Specialized, "spec_slendermin_2", "ndcTurnedSlenderminSecond", "zombieWightFeral", "Slendermin the Second");
                 }
                 if (infection >= Infection100Threshold)
                 {
-                    return Pick(TurnedTier.Specialized, "spec_slendermin_1", "zombieWightFeral", "zombieWightFeral", "Slendermin the First");
+                    return Pick(TurnedTier.Specialized, "spec_slendermin_1", "ndcTurnedSlenderminFirst", "zombieWightFeral", "Slendermin the First");
                 }
                 if (ctx.LastDamageType == EnumDamageTypes.Heat && HasBuff(player, "buffArmBroken") && HasBuff(player, "buffLegBroken"))
                 {
-                    return Pick(TurnedTier.Specialized, "spec_mr_koolaid", "zombieDemolition", "zombieDemolition", "Mr. Koolaid");
+                    return Pick(TurnedTier.Specialized, "spec_mr_koolaid", "ndcTurnedMrKoolaid", "zombieDemolition", "Mr. Koolaid");
                 }
                 if (HasBuff(player, AteGlassBuff))
                 {
-                    return Pick(TurnedTier.Specialized, "spec_sad_sally", "zombieScreamer", "zombieScreamer", "Sad Sally");
+                    return Pick(TurnedTier.Specialized, "spec_sad_sally", "ndcTurnedSadSally", "zombieScreamer", "Sad Sally");
                 }
                 if (ctx.LastDamageType == EnumDamageTypes.Falling)
                 {
-                    return Pick(TurnedTier.Specialized, "spec_petey_parker", "zombieSpider", "zombieSpider", "Petey Parker");
+                    return Pick(TurnedTier.Specialized, "spec_petey_parker", "ndcTurnedPeteyParker", "zombieSpider", "Petey Parker");
                 }
                 if (ctx.WasMountedOnMinibike || IsOnMinibike(player) || ctx.HitByMinibike)
                 {
-                    return Pick(TurnedTier.Specialized, "spec_gai_toni", "zombieBiker", "zombieBiker", "Gai Toni");
+                    return Pick(TurnedTier.Specialized, "spec_gai_toni", "ndcTurnedGaiToni", "zombieBiker", "Gai Toni");
                 }
                 if (HasAnyBuff(player, "buffDrowning01", "buffDrowning02", "buffDrowning03") && IsUnderground(player, world))
                 {
-                    return Pick(TurnedTier.Specialized, "spec_herobrine", "zombieUtilityWorker", "zombieUtilityWorker", "Herobrine");
+                    return Pick(TurnedTier.Specialized, "spec_herobrine", "ndcTurnedHerobrine", "zombieUtilityWorker", "Herobrine");
                 }
                 if (ctx.LastDamageType == EnumDamageTypes.Crushing)
                 {
-                    return Pick(TurnedTier.Specialized, "spec_union_worker", "zombieUtilityWorker", "zombieUtilityWorker", "Union Worker");
+                    return Pick(TurnedTier.Specialized, "spec_union_worker", "ndcTurnedUnionWorker", "zombieUtilityWorker", "Union Worker");
                 }
             }
+
             if (infection > Infection25Threshold)
             {
                 bool hasRad = HasAnyBuff(player, RadiationBuffs);
 
                 if (HasBuff(player, BiohazardInfectionBuff))
                 {
-                    return Pick(TurnedTier.Elite, "elite_cdc_agent", "zombieMaleHazmat", "zombieMaleHazmat", "CDC Agent");
+                    return Pick(TurnedTier.Elite, "elite_cdc_agent", "ndcTurnedCdcAgent", "zombieMaleHazmat", "CDC Agent");
                 }
                 if (hasRad && HasBuff(player, "buffDrugPainkillers"))
                 {
-                    return Pick(TurnedTier.Elite, "elite_jesse_white", "zombieMaleHazmat", "zombieMaleHazmat", "Jesse White");
+                    return Pick(TurnedTier.Elite, "elite_jesse_white", "ndcTurnedJesseWhite", "zombieMaleHazmat", "Jesse White");
                 }
                 if (hasRad && HasBuff(player, "buffDrugSteroids"))
                 {
-                    return Pick(TurnedTier.Elite, "elite_walter_pinkerton", "zombieMaleHazmat", "zombieMaleHazmat", "Walter Pinkerton");
+                    return Pick(TurnedTier.Elite, "elite_walter_pinkerton", "ndcTurnedWalterPinkerton", "zombieMaleHazmat", "Walter Pinkerton");
                 }
                 if (HasAnyBuff(player, AlcoholBuffs))
                 {
-                    return Pick(TurnedTier.Elite, "elite_drunk_daisy", "zombiePartyGirl", "zombiePartyGirl", "Drunk Daisy");
+                    return Pick(TurnedTier.Elite, "elite_drunk_daisy", "ndcTurnedDrunkDaisy", "zombiePartyGirl", "Drunk Daisy");
                 }
                 if (5.0 >= (now - ctx.LastTreeChopUtc).TotalSeconds)
                 {
-                    return Pick(TurnedTier.Elite, "elite_paul_bunyan", "zombieLumberjack", "zombieLumberjack", "Paul Bunyan");
+                    return Pick(TurnedTier.Elite, "elite_paul_bunyan", "ndcTurnedPaulBunyan", "zombieLumberjack", "Paul Bunyan");
                 }
-
                 if (HasBuff(player, "buffIsOnFire"))
                 {
-                    return Pick(TurnedTier.Advanced, "adv_mr_jerky", "zombieBurnt", "zombieBurnt", "Mr. Jerky");
+                    return Pick(TurnedTier.Advanced, "adv_mr_jerky", "ndcTurnedMrJerky", "zombieBurnt", "Mr. Jerky");
                 }
                 if (HasBuff(player, "buffLegBroken"))
                 {
-                    return Pick(TurnedTier.Advanced, "adv_joe_swanson", "zombieSteveCrawler", "zombieSteveCrawler", "Joe Swanson");
+                    return Pick(TurnedTier.Advanced, "adv_joe_swanson", "ndcTurnedJoeSwanson", "zombieSteveCrawler", "Joe Swanson");
                 }
                 if (HasAnyBuff(player, "buffElementHot", "buffElementSweltering", "buffNdcDesertHeat"))
                 {
-                    return Pick(TurnedTier.Advanced, "adv_dehydrated_dave", "zombieRancher", "zombieRancher", "Dehydrated Dave");
+                    return Pick(TurnedTier.Advanced, "adv_dehydrated_dave", "ndcTurnedDehydratedDave", "zombieRancher", "Dehydrated Dave");
                 }
                 if (hasRad)
                 {
-                    return Pick(TurnedTier.Advanced, "adv_nuclear_worker", "zombieMaleHazmat", "zombieMaleHazmat", "Nuclear Plant Worker");
+                    return Pick(TurnedTier.Advanced, "adv_nuclear_worker", "ndcTurnedNuclearWorker", "zombieMaleHazmat", "Nuclear Plant Worker");
                 }
                 if (HasAnyBuff(player, "buffStatusHungry02", "buffStatusHungry03"))
                 {
-                    return Pick(TurnedTier.Advanced, "adv_fat_phil", "zombieFatHawaiian", "zombieFatHawaiian", "Fat Phil");
+                    return Pick(TurnedTier.Advanced, "adv_fat_phil", "ndcTurnedFatPhil", "zombieFatHawaiian", "Fat Phil");
                 }
                 if (HasAnyBuff(player, "buffStatusThirsty02", "buffStatusThirsty03"))
                 {
-                    return Pick(TurnedTier.Advanced, "adv_thirsty_bertha", "zombieFemaleFat", "zombieFemaleFat", "Thirsty Bertha");
+                    return Pick(TurnedTier.Advanced, "adv_thirsty_bertha", "ndcTurnedThirstyBertha", "zombieFemaleFat", "Thirsty Bertha");
                 }
             }
 
             var generic = GenericPool[Rng.Next(GenericPool.Length)];
             return Pick(TurnedTier.Generic, "generic_" + generic.EntityClass, generic.EntityClass, "zombieBoe", generic.DisplayName);
         }
-
         private static TurnedVariantSelection TryResolveLocation(EntityPlayer player, string poi, string biome)
         {
             if (IsHospitalPoi(poi))
             {
                 if (HasBuff(player, "buffDrugPainkillers"))
                 {
-                    return Pick(TurnedTier.Location, "loc_jackie", "zombieNurse", "zombieNurse", "Jackie");
+                    return Pick(TurnedTier.Location, "loc_jackie", "ndcTurnedJackie", "zombieNurse", "Jackie");
                 }
                 if (HasAnyBuff(player, FirstAidNoPainkillerBuffs))
                 {
-                    return Pick(TurnedTier.Location, "loc_meredith", "zombieNurse", "zombieNurse", "Meredith");
+                    return Pick(TurnedTier.Location, "loc_meredith", "ndcTurnedMeredith", "zombieNurse", "Meredith");
                 }
             }
 
@@ -279,18 +277,18 @@ namespace NdcServerCore
             {
                 if (HasBuff(player, AteGlassBuff))
                 {
-                    return Pick(TurnedTier.Location, "loc_fired_accountant", "zombieBusinessMan", "zombieBusinessMan", "Fired Accountant");
+                    return Pick(TurnedTier.Location, "loc_fired_accountant", "ndcTurnedFiredAccountant", "zombieBusinessMan", "Fired Accountant");
                 }
-                return Pick(TurnedTier.Location, "loc_stockbroker", "zombieBusinessMan", "zombieBusinessMan", "Stockbroker");
+                return Pick(TurnedTier.Location, "loc_stockbroker", "ndcTurnedStockbroker", "zombieBusinessMan", "Stockbroker");
             }
 
             if (poi.StartsWith("bowling_alley_", StringComparison.OrdinalIgnoreCase))
             {
                 if (HasAnyBuff(player, "buffArmSprained", "buffArmBroken"))
                 {
-                    return Pick(TurnedTier.Location, "loc_dude_lebowski", "zombieBowler", "zombieBowler", "Dude Lebowski");
+                    return Pick(TurnedTier.Location, "loc_dude_lebowski", "ndcTurnedDudeLebowski", "zombieBowler", "Dude Lebowski");
                 }
-                return Pick(TurnedTier.Location, "loc_amateur_bowler", "zombieBowler", "zombieBowler", "Amateur League Bowler");
+                return Pick(TurnedTier.Location, "loc_amateur_bowler", "ndcTurnedAmateurBowler", "zombieBowler", "Amateur League Bowler");
             }
 
             bool isJailOrPrison = poi.StartsWith("prison_", StringComparison.OrdinalIgnoreCase)
@@ -300,27 +298,28 @@ namespace NdcServerCore
 
             if ((isJailOrPrison || isPolice) && HasAnyBuff(player, "buffStatusHungry02", "buffStatusHungry03"))
             {
-                return Pick(TurnedTier.Location, "loc_paul_blart", "zombieFatCop", "zombieFatCop", "Paul Blart");
+                return Pick(TurnedTier.Location, "loc_paul_blart", "ndcTurnedPaulBlart", "zombieFatCop", "Paul Blart");
             }
 
             if (isJailOrPrison)
             {
                 if (HasAnyBuff(player, "buffInjuryBleeding", "buffInjuryBleedingOne", "buffInjuryBleedingTwo", "buffLaceration", "buffInternalBleeding"))
                 {
-                    return Pick(TurnedTier.Location, "loc_billy_snitch", "zombieInmate", "zombieInmate", "Billy the Snitch");
+                    return Pick(TurnedTier.Location, "loc_billy_snitch", "ndcTurnedBillySnitch", "zombieInmate", "Billy the Snitch");
                 }
-                return Pick(TurnedTier.Location, "loc_conman_carl", "zombieInmate", "zombieInmate", "Conman Carl");
+                return Pick(TurnedTier.Location, "loc_conman_carl", "ndcTurnedConmanCarl", "zombieInmate", "Conman Carl");
             }
+
             if (poi.StartsWith("school_", StringComparison.OrdinalIgnoreCase)
                 || poi.StartsWith("remnant_school_", StringComparison.OrdinalIgnoreCase))
             {
                 if (HasAnyBuff(player, "buffInjuryConcussion", "buffArmSprained", "buffArmBroken", "buffLegSprained", "buffLegBroken"))
                 {
-                    return Pick(TurnedTier.Location, "loc_ryan_duhn", "zombieSkateboarder", "zombieSkateboarder", "Ryan Duhn");
+                    return Pick(TurnedTier.Location, "loc_ryan_duhn", "ndcTurnedRyanDuhn", "zombieSkateboarder", "Ryan Duhn");
                 }
                 if (HasBuff(player, "buffElementWet"))
                 {
-                    return Pick(TurnedTier.Location, "loc_yan_itor", "zombieJanitor", "zombieJanitor", "Yan Itor");
+                    return Pick(TurnedTier.Location, "loc_yan_itor", "ndcTurnedYanItor", "zombieJanitor", "Yan Itor");
                 }
             }
 
@@ -328,40 +327,39 @@ namespace NdcServerCore
                 || poi.StartsWith("base_military_", StringComparison.OrdinalIgnoreCase)
                 || poi.Equals("installation_red_mesa", StringComparison.OrdinalIgnoreCase))
             {
-                return Pick(TurnedTier.Location, "loc_gi_zed", "zombieSoldier", "zombieSoldier", "GI Zed");
+                return Pick(TurnedTier.Location, "loc_gi_zed", "ndcTurnedGiZed", "zombieSoldier", "GI Zed");
             }
 
             if (poi.StartsWith("farm_", StringComparison.OrdinalIgnoreCase)
                 || poi.StartsWith("remnant_farm_", StringComparison.OrdinalIgnoreCase)
                 || poi.StartsWith("barn_", StringComparison.OrdinalIgnoreCase))
             {
-                return Pick(TurnedTier.Location, "loc_bob_bumpkin", "zombieRancher", "zombieRancher", "Bob the Bumpkin");
+                return Pick(TurnedTier.Location, "loc_bob_bumpkin", "ndcTurnedBobBumpkin", "zombieRancher", "Bob the Bumpkin");
             }
 
             if (IsPharmacyPoi(poi))
             {
-                return Pick(TurnedTier.Location, "loc_infected_pharmacist", "zombieLab", "zombieLab", "Infected Pharmacist");
+                return Pick(TurnedTier.Location, "loc_infected_pharmacist", "ndcTurnedInfectedPharmacist", "zombieLab", "Infected Pharmacist");
             }
 
             if (IsElectricStationPoi(poi) && HasBuff(player, "buffShocked"))
             {
-                return Pick(TurnedTier.Location, "loc_lineworker", "zombieUtilityWorker", "zombieUtilityWorker", "Lineworker");
+                return Pick(TurnedTier.Location, "loc_lineworker", "ndcTurnedLineworker", "zombieUtilityWorker", "Lineworker");
             }
 
             if (poi.StartsWith("trader_", StringComparison.OrdinalIgnoreCase))
             {
-                return Pick(TurnedTier.Location, "loc_frugal_investor", "zombieBusinessMan", "zombieBusinessMan", "Frugal Investor");
+                return Pick(TurnedTier.Location, "loc_frugal_investor", "ndcTurnedFrugalInvestor", "zombieBusinessMan", "Frugal Investor");
             }
 
             if (biome.Equals("snow", StringComparison.OrdinalIgnoreCase)
                 && HasAnyBuff(player, "buffElementCold", "buffElementFreezing"))
             {
-                return Pick(TurnedTier.Location, "loc_frozen_fred", "zombieChuck", "zombieChuck", "Frozen Fred");
+                return Pick(TurnedTier.Location, "loc_frozen_fred", "ndcTurnedFrozenFred", "zombieChuck", "Frozen Fred");
             }
 
             return null;
         }
-
         private static TurnedVariantSelection Pick(
             TurnedTier tier,
             string ruleId,
