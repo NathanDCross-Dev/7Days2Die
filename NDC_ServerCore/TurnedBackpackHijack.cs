@@ -237,7 +237,7 @@ namespace NdcServerCore
             const System.Reflection.BindingFlags flags =
                 System.Reflection.BindingFlags.Instance
                 | System.Reflection.BindingFlags.Public
-                System.Reflection.BindingFlags.NonPublic;
+                | System.Reflection.BindingFlags.NonPublic;
             foreach (var f in bagEntity.GetType().GetFields(flags))
             {
                 string tn = f.FieldType.Name;
