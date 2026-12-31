@@ -295,8 +295,9 @@ namespace NdcServerCore
 
                 string rivalKey = TurnedRivalSpawner.BuildRivalKey(victimId, pick.EntityClassName);
                 HijackedBackpackRecord stash = TurnedBackpackHijack.CaptureAndClearPlayerInventory(
-                    victim, victimId, rivalKey, 1, pick.DisplayName);
-                TurnedRivalSpawner.SpawnTurnedSurvivor(world, victim, victimId, pick, stash);
+                    pick.DisplayName);
+                EntityAlive spawnedTurned = TurnedRivalSpawner.SpawnTurnedSurvivor(world, victim, victimId, pick, stash);
+                PatchSuppressTurnedBackpack.MarkTurned(victim.entityId, spawnedTurned);
                 string hazard = TurnedIntegrationHooks.ConsumeLastHazardTag(victim.entityId);
                 TurnedIntegrationHooks.EnqueueTurnedEvent(victim.EntityName, pick, hazard);
                 return;
@@ -338,14 +339,35 @@ namespace NdcServerCore
     [HarmonyPatch(typeof(World), "SpawnEntityInWorld")]
     internal static class PatchSuppressTurnedBackpack
     {
+        private static readonly Dictionary<int, EntityAlive> LastTurnedZombieByPlayerEntityId =
+            new Dictionary<int, EntityAlive>();
         private static readonly Dictionary<int, DateTimeOffset> LastTurnedByPlayerEntityId =
             new Dictionary<int, DateTimeOffset>();
 
-        private static FieldInfo _belongsPlayerField;
-
-        public static void MarkTurned(int playerEntityId)
+        public static void MarkTurned(int playerEntityId, EntityAlive zombie = null)
         {
             LastTurnedByPlayerEntityId[playerEntityId] = DateTimeOffset.UtcNow;
+            if (zombie != null)
+                LastTurnedZombieByPlayerEntityId[playerEntityId] = zombie;
+        }
+
+        private static int ReadOwnerEntityId(EntityBackpack bag)
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            string[] names = { "belongsPlayerId", "RefPlayerId", "playerId", "ownerId" };
+            Type cur = bag.GetType();
+            while (cur != null)
+            {
+                for (int i = 0; names.Length > i; i++)
+                {
+                    FieldInfo f = cur.GetField(names[i], flags | BindingFlags.DeclaredOnly);
+                    if (f != null && f.GetValue(bag) is int fv) return fv;
+                    PropertyInfo p = cur.GetProperty(names[i], flags | BindingFlags.DeclaredOnly);
+                    if (p != null && p.CanRead && p.GetValue(bag) is int pv) return pv;
+                }
+                cur = cur.BaseType;
+            }
+            return -1;
         }
 
         private static bool Prefix(Entity _entity)
@@ -353,26 +375,19 @@ namespace NdcServerCore
             EntityBackpack bag = _entity as EntityBackpack;
             if (bag == null) return true;
 
-            if (_belongsPlayerField == null)
-            {
-                const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-                _belongsPlayerField = typeof(EntityBackpack).GetField("belongsPlayerId", flags)
-                                      ?? typeof(EntityBackpack).GetField("RefPlayerId", flags);
-            }
-            if (_belongsPlayerField == null) return true;
-
-            object rawOwner = _belongsPlayerField.GetValue(bag);
-            if (!(rawOwner is int ownerEntityId)) return true;
+            int ownerEntityId = ReadOwnerEntityId(bag);
+            if (0 >= ownerEntityId) return true;
 
             PlayerDeathContext ctx = TurnedVariantRouter.GetOrCreateContext(ownerEntityId);
             bool recentlyTurned = LastTurnedByPlayerEntityId.TryGetValue(ownerEntityId, out DateTimeOffset turnedAt)
-                                  && 10.0 >= (DateTimeOffset.UtcNow - turnedAt).TotalSeconds;
-            if (recentlyTurned || ctx.LastKnownInfection > 0f)
-            {
-                Debug.Log("[NDC_ServerCore] Suppressed dropped EntityBackpack for Turned player entityId=" + ownerEntityId);
-                return false;
-            }
-            return true;
+                                  && 15.0 >= (DateTimeOffset.UtcNow - turnedAt).TotalSeconds;
+            if (!recentlyTurned && !(ctx.LastKnownInfection > 0f)) return true;
+
+            LastTurnedZombieByPlayerEntityId.TryGetValue(ownerEntityId, out EntityAlive turnedZombie);
+            HijackedBackpackRecord absorbed = TurnedBackpackHijack.AbsorbEntityBackpack(bag, ownerEntityId, turnedZombie);
+            int itemCount = absorbed != null ? absorbed.Items.Count : 0;
+            Debug.Log("[NDC_ServerCore] Absorbed EntityBackpack (" + itemCount + " stacks) onto Turned zombie for player entityId=" + ownerEntityId);
+            return false;
         }
     }
 }

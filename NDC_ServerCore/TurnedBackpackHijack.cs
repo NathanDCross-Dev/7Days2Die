@@ -210,7 +210,53 @@ namespace NdcServerCore
             }
         }
 
+        public static HijackedBackpackRecord AbsorbEntityBackpack(
+            EntityBackpack bagEntity,
+            int ownerEntityId,
+            EntityAlive zombie)
+        {
+            if (bagEntity == null) return null;
 
+            var record = new HijackedBackpackRecord
+            {
+                StashId = Guid.NewGuid().ToString("N"),
+                OwnerPlayerId = "ent_" + ownerEntityId,
+                OwnerName = zombie != null ? zombie.EntityName : "Survivor",
+                BoundZombieEntityId = zombie != null ? zombie.entityId : -1,
+                RivalKey = string.Empty,
+                RivalTier = 1,
+                VariantDisplayName = zombie != null ? zombie.EntityName : "Turned Survivor",
+                LastX = bagEntity.position.x,
+                LastY = bagEntity.position.y,
+                LastZ = bagEntity.position.z,
+                CapturedUtcUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                PendingOrphanReattach = zombie == null
+            };
+
+            DrainContainerSlots(bagEntity, "bag", record.Items);
+            const System.Reflection.BindingFlags flags =
+                System.Reflection.BindingFlags.Instance
+                | System.Reflection.BindingFlags.Public
+                | System.Reflection.BindingFlags.NonPublic;
+            foreach (var f in bagEntity.GetType().GetFields(flags))
+            {
+                if (typeof(ITileEntityLootable).IsAssignableFrom(f.FieldType)
+                    || f.FieldType.Name.IndexOf("LootContainer", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    DrainContainerSlots(f.GetValue(bagEntity), "bag", record.Items);
+                }
+            }
+            if (record.Items.Count == 0) return null;
+            lock (SyncRoot)
+            {
+                if (zombie != null)
+                    ByZombieId[zombie.entityId] = record;
+                else
+                    OrphanStashes.Add(record);
+                SaveToDiskUnlocked();
+            }
+            return record;
+        }
         public static void BindToSpawnedZombie(HijackedBackpackRecord record, EntityAlive zombie)
         {
             if (record == null || zombie == null) return;
