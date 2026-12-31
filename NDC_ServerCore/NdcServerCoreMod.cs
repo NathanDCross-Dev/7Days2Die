@@ -295,7 +295,7 @@ namespace NdcServerCore
 
                 string rivalKey = TurnedRivalSpawner.BuildRivalKey(victimId, pick.EntityClassName);
                 HijackedBackpackRecord stash = TurnedBackpackHijack.CaptureAndClearPlayerInventory(
-                    pick.DisplayName);
+                    victim, victimId, rivalKey, 1, pick.DisplayName);
                 EntityAlive spawnedTurned = TurnedRivalSpawner.SpawnTurnedSurvivor(world, victim, victimId, pick, stash);
                 PatchSuppressTurnedBackpack.MarkTurned(victim.entityId, spawnedTurned);
                 string hazard = TurnedIntegrationHooks.ConsumeLastHazardTag(victim.entityId);

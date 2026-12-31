@@ -237,11 +237,12 @@ namespace NdcServerCore
             const System.Reflection.BindingFlags flags =
                 System.Reflection.BindingFlags.Instance
                 | System.Reflection.BindingFlags.Public
-                | System.Reflection.BindingFlags.NonPublic;
+                System.Reflection.BindingFlags.NonPublic;
             foreach (var f in bagEntity.GetType().GetFields(flags))
             {
-                if (typeof(ITileEntityLootable).IsAssignableFrom(f.FieldType)
-                    || f.FieldType.Name.IndexOf("LootContainer", StringComparison.OrdinalIgnoreCase) >= 0)
+                string tn = f.FieldType.Name;
+                if (tn.IndexOf("LootContainer", StringComparison.OrdinalIgnoreCase) >= 0
+                    || tn.IndexOf("Lootable", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     DrainContainerSlots(f.GetValue(bagEntity), "bag", record.Items);
                 }
