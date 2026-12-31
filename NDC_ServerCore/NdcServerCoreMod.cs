@@ -126,8 +126,19 @@ namespace NdcServerCore
                 float liveInf = Math.Max(
                     p.Buffs.GetCustomVar("infectionCounter"),
                     p.Buffs.GetCustomVar("$infectionCounter"));
-                if (liveInf > 0f) snap.LastKnownInfection = liveInf;
-                if (p.Buffs.HasBuff(TurnedVariantRouter.AteGlassBuff)) snap.LastAteGlassUtc = now;
+                if (!(liveInf > 0f))
+                {
+                    if (p.Buffs.HasBuff("buffInfection04")) liveInf = TurnedVariantRouter.Infection100Threshold;
+                    else if (p.Buffs.HasBuff("buffInfection03Untreated") || p.Buffs.HasBuff("buffInfection03GetBetter")) liveInf = 18000f;
+                    else if (p.Buffs.HasBuff("buffInfection02Untreated") || p.Buffs.HasBuff("buffInfection02GetBetter")) liveInf = 10000f;
+                    else if (p.Buffs.HasBuff(TurnedVariantRouter.BiohazardInfectionBuff)) liveInf = 10000f;
+                    else if (p.Buffs.HasBuff("buffInfectionMain")
+                             || p.Buffs.HasBuff("buffInfection01Untreated")
+                             || p.Buffs.HasBuff("buffInfection01GetBetter")) liveInf = 2500f;
+                }
+                if (liveInf > 0f) snap.LastKnownInfection = Math.Max(snap.LastKnownInfection, liveInf);
+
+                TurnedVariantRouter.SnapshotActiveBuffs(p, now);
 
                 if (p.Buffs.HasBuff("buffNdcPetWhistle"))
                 {
@@ -386,6 +397,11 @@ namespace NdcServerCore
             LastTurnedZombieByPlayerEntityId.TryGetValue(ownerEntityId, out EntityAlive turnedZombie);
             HijackedBackpackRecord absorbed = TurnedBackpackHijack.AbsorbEntityBackpack(bag, ownerEntityId, turnedZombie);
             int itemCount = absorbed != null ? absorbed.Items.Count : 0;
+            if (itemCount == 0)
+            {
+                Debug.Log("[NDC_ServerCore] EntityBackpack had 0 readable stacks for player entityId=" + ownerEntityId + "; letting vanilla backpack spawn.");
+                return true;
+            }
             Debug.Log("[NDC_ServerCore] Absorbed EntityBackpack (" + itemCount + " stacks) onto Turned zombie for player entityId=" + ownerEntityId);
             return false;
         }
